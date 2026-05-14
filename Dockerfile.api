@@ -1,0 +1,39 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# GAN API — FastAPI inference server
+# ─────────────────────────────────────────────────────────────────────────────
+
+FROM python:3.10-slim
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        build-essential \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install all dependencies (torch CPU + FastAPI stack)
+COPY requirements.txt     /tmp/requirements.txt
+COPY requirements-api.txt /tmp/requirements-api.txt
+RUN pip install --no-cache-dir -r /tmp/requirements.txt \
+ && pip install --no-cache-dir -r /tmp/requirements-api.txt
+
+# Non-root user
+RUN groupadd --gid 1001 gan \
+ && useradd  --uid 1001 --gid gan --shell /bin/bash --create-home gan
+
+WORKDIR /app
+
+COPY model.py   /app/model.py
+COPY api/       /app/api/
+
+RUN mkdir -p /app/output \
+ && chown -R gan:gan /app
+
+USER gan
+
+EXPOSE 8000
+
+# uvicorn with 1 worker — ML models share GPU/CPU memory, multiple workers
+# would each load a separate copy of the model and exhaust VRAM.
+CMD ["uvicorn", "api.main:app", \
+     "--host", "0.0.0.0", \
+     "--port", "8000", \
+     "--workers", "1", \
+     "--log-level", "info"]

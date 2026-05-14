@@ -1,0 +1,8 @@
+# CUDA 12.1 build. For CPU-only: change cu121 → cpu
+--index-url https://download.pytorch.org/whl/cu121
+torch==2.3.1
+# ──────────────────────────────────────────────────────────────────────────────
+--index-url https://pypi.org/simple
+numpy==1.26.4
+matplotlib==3.9.0
+tiktoken==0.7.0

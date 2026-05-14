@@ -1,0 +1,92 @@
+services:
+  nano-gpt:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: gan:latest
+    container_name: gan-trainer
+
+    # ── Volumes ──────────────────────────────────────────────────────────────
+    # Host ./data  → container /app/data   (read-only: input corpus)
+    # Host ./output→ container /app/output  (read-write: weights, plots)
+    volumes:
+      - ./data:/app/data:ro
+      - ./output:/app/output:rw
+
+    # ── Training configuration ───────────────────────────────────────────────
+    # Override any argument by adding it to the command list, e.g.:
+    #   command: ["python", "train.py", "--max-iters", "2000"]
+    environment:
+      - PYTHONUNBUFFERED=1
+
+    command: ["python", "train.py", "--max-iters", "5000", "--eval-interval", "500"]
+
+    # ── Resource limits + GPU ────────────────────────────────────────────────
+    deploy:
+      resources:
+        limits:
+          cpus: "4.0"
+          memory: 4G
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+
+    # ── Logging ──────────────────────────────────────────────────────────────
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+    # ── Restart policy ───────────────────────────────────────────────────────
+    # 'no' is correct for a finite training job; use 'unless-stopped' for servers.
+    restart: "no"
+
+  # ── GAN API — FastAPI inference server ──────────────────────────────────────
+  gan-api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    image: gan-api:latest
+    container_name: gan-api
+
+    ports:
+      - "8000:8000"
+
+    volumes:
+      # Read-only: the API only needs to load weights, not write them.
+      - ./output:/app/output:ro
+
+    environment:
+      - PYTHONUNBUFFERED=1
+      - CHECKPOINT_PATH=output/model.pt
+
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 2G
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+    # The API server should always restart unless explicitly stopped.
+    restart: unless-stopped
